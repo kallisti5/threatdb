@@ -348,6 +348,11 @@ The endpoint bypasses the block logic so it can be checked from anywhere the
 router is reachable. Restrict it with a dedicated router, a Traefik IP allowlist,
 or by not exposing it publicly.
 
+Provider URLs in the document have userinfo, query strings and fragments removed,
+and URLs embedded in `lastError` are redacted the same way. The scheme, host and
+path are kept so the page remains useful for diagnostics without exposing tokens
+that providers pass as query parameters.
+
 ### Prometheus metrics
 
 The same endpoint serves the Prometheus text exposition format when the client

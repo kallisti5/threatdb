@@ -13,6 +13,7 @@ package threatdb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -606,15 +607,41 @@ func sameOrigin(a, b *url.URL) bool {
 	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
 }
 
-// redactedURL removes credentials from a provider URL before it is exposed
-// by the status endpoint.
+// redactedURL removes credentials and query parameters from a provider URL
+// before it is exposed by the status endpoint or written to logs. Query strings
+// commonly carry API tokens, so they are dropped entirely; the scheme, host and
+// path are kept to keep the status page useful for diagnostics.
 func redactedURL(raw string) string {
 	parsed, err := url.Parse(raw)
 	if err != nil {
+		// Fall back to the cheapest safe option: a URL that cannot be parsed
+		// may still have a query or fragment carrying a credential.
+		if index := strings.IndexAny(raw, "?#"); index >= 0 {
+			return raw[:index]
+		}
 		return raw
 	}
 	parsed.User = nil
+	parsed.RawQuery = ""
+	parsed.ForceQuery = false
+	parsed.Fragment = ""
+	parsed.RawFragment = ""
 	return parsed.String()
+}
+
+// redactErrorURL strips the query string from the URL carried by a *url.Error.
+// Network errors are logged and exposed by the status endpoint, so they must
+// not reintroduce a provider's query-string credentials. Errors without a URL
+// are returned unchanged.
+func redactErrorURL(err error) error {
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) {
+		return err
+	}
+
+	redacted := *urlErr
+	redacted.URL = redactedURL(urlErr.URL)
+	return &redacted
 }
 
 func copyHeaders(headers map[string]string) map[string]string {

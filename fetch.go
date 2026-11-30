@@ -253,7 +253,7 @@ func (p *providerCache) fetch(ctx context.Context, etag, lastModified string) (i
 
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, p.url, nil)
 	if err != nil {
-		return 0, false, fmt.Errorf("build request: %w", err)
+		return 0, false, fmt.Errorf("build request: %w", redactErrorURL(err))
 	}
 
 	req.Header.Set("User-Agent", p.userAgent)
@@ -270,7 +270,7 @@ func (p *providerCache) fetch(ctx context.Context, etag, lastModified string) (i
 
 	response, err := p.client.Do(req)
 	if err != nil {
-		return 0, false, err
+		return 0, false, redactErrorURL(err)
 	}
 	defer func() {
 		_ = response.Body.Close()

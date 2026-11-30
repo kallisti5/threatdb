@@ -737,7 +737,7 @@ func TestStatusRedactsProviderCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	config := testConfig("http://alice:supersecret@" + parsed.Host + "/list.txt")
+	config := testConfig("http://alice:supersecret@" + parsed.Host + "/list.txt?api_key=querysecret")
 	config.StatusPath = "/_threatdb/status"
 	middleware := newTestMiddleware(t, config, nil)
 
@@ -748,7 +748,36 @@ func TestStatusRedactsProviderCredentials(t *testing.T) {
 	if strings.Contains(recorder.Body.String(), "supersecret") {
 		t.Errorf("status endpoint leaked the provider password: %s", recorder.Body.String())
 	}
+	if strings.Contains(recorder.Body.String(), "querysecret") {
+		t.Errorf("status endpoint leaked the provider query string: %s", recorder.Body.String())
+	}
 	if !strings.Contains(recorder.Body.String(), parsed.Host) {
 		t.Errorf("status endpoint should still show the provider host: %s", recorder.Body.String())
+	}
+}
+
+func TestStatusRedactsQueryStringFromLastError(t *testing.T) {
+	// Close the list server so the first download fails with a *url.Error that
+	// carries the provider URL (and its query string) in the error text.
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		_, _ = rw.Write([]byte("203.0.113.5\n"))
+	}))
+	serverURL := server.URL
+	server.Close()
+
+	config := testConfig(serverURL + "/list.txt?api_key=querysecret")
+	config.StatusPath = "/_threatdb/status"
+	middleware := newTestMiddleware(t, config, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "http://example.com/_threatdb/status", nil)
+	recorder := httptest.NewRecorder()
+	middleware.ServeHTTP(recorder, req)
+
+	body := recorder.Body.String()
+	if strings.Contains(body, "querysecret") {
+		t.Errorf("status endpoint leaked a query string in lastError: %s", body)
+	}
+	if !strings.Contains(body, "lastError") {
+		t.Errorf("status endpoint should report the failed refresh: %s", body)
 	}
 }
