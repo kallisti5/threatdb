@@ -24,7 +24,7 @@ import (
 )
 
 // Version is the plugin version, also reported by the optional status endpoint.
-const Version = "0.1.1"
+const Version = "0.1.5"
 
 const (
 	defaultRefreshInterval    = 15 * time.Minute
